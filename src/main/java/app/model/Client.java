@@ -9,6 +9,8 @@ public class Client {
     private String subscriptionType;
     private List<String> enrolledWorkoutIds = new ArrayList<>();
 
+    public Client() {}
+
     public Client(String id, String name, String subscriptionType) {
         this.id = id;
         this.name = name;

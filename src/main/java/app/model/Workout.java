@@ -1,5 +1,6 @@
 package app.model;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -9,13 +10,17 @@ public class Workout {
     private String type;
     private int maxCapacity;
     private int currentEnrolled;
+    private LocalDate date;
     private List<String> enrolledClientIds = new ArrayList<>();
 
-    public Workout(String id, String name, String type, int maxCapacity) {
+    public Workout() {}
+
+    public Workout(String id, String name, String type, int maxCapacity, LocalDate date) {
         this.id = id;
         this.name = name;
         this.type = type;
         this.maxCapacity = maxCapacity;
+        this.date = date;
     }
 
     public String getId() { return id; }
@@ -30,4 +35,6 @@ public class Workout {
     public void setCurrentEnrolled(int currentEnrolled) { this.currentEnrolled = currentEnrolled; }
     public List<String> getEnrolledClientIds() { return enrolledClientIds; }
     public void setEnrolledClientIds(List<String> enrolledClientIds) { this.enrolledClientIds = enrolledClientIds; }
+    public LocalDate getDate() { return date; }
+    public void setDate(LocalDate date) { this.date = date; }
 }

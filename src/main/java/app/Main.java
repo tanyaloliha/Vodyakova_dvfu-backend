@@ -7,6 +7,7 @@ import tools.jackson.databind.json.JsonMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
+import tools.jackson.core.JacksonException;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -59,16 +60,18 @@ public class Main {
                     Workout newWorkout = mapper.readValue(exchange.getRequestBody(), Workout.class);
                     service.createWorkout(newWorkout);
                     sendJson(exchange, 201, newWorkout);
-                } else if (method.equals("PUT")) { 
+                } else if (method.equals("PUT") && parts.length == 3) { 
                     Workout updated = mapper.readValue(exchange.getRequestBody(), Workout.class);
                     Workout result = service.updateWorkout(parts[2], updated);
                     if (result != null) sendJson(exchange, 200, result);
                     else sendError(exchange, 404, "Тренировка не найдена");
-                } else if (method.equals("DELETE")) { 
+                } else if (method.equals("DELETE") && parts.length == 3) { 
                     boolean deleted = service.deleteWorkout(parts[2]);
                     if (deleted) sendResponse(exchange, 204, "");
                     else sendError(exchange, 404, "Тренировка не найдена");
                 }
+            } catch (JacksonException e) {
+                sendError(exchange, 400, "Неверный формат JSON: " + e.getMessage());   
             } catch (IllegalArgumentException | IllegalStateException e) {
                 sendError(exchange, 400, e.getMessage());
             } catch (Exception e) {
@@ -85,19 +88,30 @@ public class Main {
                 String path = exchange.getRequestURI().getPath();
                 String[] parts = path.split("/");
 
-                if (method.equals("POST")) {
-                    Client c = mapper.readValue(exchange.getRequestBody(), Client.class);
-                    service.createClient(c);
-                    sendJson(exchange, 201, c);
-                } else if (method.equals("GET") && parts.length == 3) {
+                if (method.equals("GET") && parts.length == 3) {
                     Client c = service.getClient(parts[2]);
                     if (c != null) sendJson(exchange, 200, c);
                     else sendError(exchange, 404, "Клиент не найден");
+                } else if (method.equals("POST")) {
+                    Client c = mapper.readValue(exchange.getRequestBody(), Client.class);
+                    service.createClient(c);
+                    sendJson(exchange, 201, c);
+                } else if (method.equals("PUT") && parts.length == 3) {
+                    Client updated = mapper.readValue(exchange.getRequestBody(), Client.class);
+                    Client result = service.updateClient(parts[2], updated);
+                    if (result != null) sendJson(exchange, 200, result);
+                    else sendError(exchange, 404, "Клиент не найден");
+                } else if (method.equals("DELETE") && parts.length == 3) {
+                    boolean deleted = service.deleteClient(parts[2]);
+                    if (deleted) sendResponse(exchange, 204, "");
+                    else sendError(exchange, 404, "Клиент не найден");
                 }
-            } catch (IllegalArgumentException e) {
+            } catch (JacksonException e) {
+                sendError(exchange, 400, "Неверный формат JSON: " + e.getMessage());
+            } catch (IllegalArgumentException | IllegalStateException e) {
                 sendError(exchange, 400, e.getMessage());
             } catch (Exception e) {
-                sendError(exchange, 500, "Внутренняя ошибка сервера");
+                sendError(exchange, 500, "Внутренняя ошибка сервера: ");
             }
         }
     }
