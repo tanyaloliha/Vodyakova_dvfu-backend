@@ -1,16 +1,29 @@
 package app.model;
 
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
 public class Workout {
     private String id;
+
+    @NotBlank(message = "Название тренировки обязательно")
     private String name;
+
+    @NotBlank(message = "Тип тренировки обязателен")
     private String type;
+
+    @Min(value = 1, message = "Вместимость тренировки должна быть больше 0")
     private int maxCapacity;
+
     private int currentEnrolled;
+
+    @NotNull(message = "Дата тренировки обязательна")
     private LocalDate date;
+
     private List<String> enrolledClientIds = new ArrayList<>();
 
     public Workout() {}
