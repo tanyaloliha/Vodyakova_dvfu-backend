@@ -46,8 +46,13 @@ public class Main {
                         if (query != null) {
                             for (String param : query.split("&")) {
                                 String[] kv = param.split("=");
-                                if (kv[0].equals("type")) type = kv[1];
-                                if (kv[0].equals("hasFreeSpots")) hasFreeSpots = Boolean.parseBoolean(kv[1]);
+                                if (kv[0].equals("type") && kv.length > 1) type = kv[1];
+                                if (kv[0].equals("hasFreeSpots") && kv.length > 1) {
+                                    if ("true".equalsIgnoreCase(kv[1])) hasFreeSpots = true;
+                                    else if ("false".equalsIgnoreCase(kv[1])) hasFreeSpots = false;
+                                    else throw new IllegalArgumentException("Параметр hasFreeSpots должен быть true или false");
+                                }
+
                             }
                         }
                         sendJson(exchange, 200, service.getWorkouts(type, hasFreeSpots));
@@ -55,6 +60,8 @@ public class Main {
                         Workout w = service.getWorkout(parts[2]);
                         if (w != null) sendJson(exchange, 200, w);
                         else sendError(exchange, 404, "Тренировка не найдена");
+                    } else {
+                        sendError(exchange, 404, "Неверный путь");
                     }
                 } else if (method.equals("POST")) { 
                     Workout newWorkout = mapper.readValue(exchange.getRequestBody(), Workout.class);
@@ -69,6 +76,8 @@ public class Main {
                     boolean deleted = service.deleteWorkout(parts[2]);
                     if (deleted) sendResponse(exchange, 204, "");
                     else sendError(exchange, 404, "Тренировка не найдена");
+                } else {
+                    sendError(exchange, 405, "Метод или путь не поддерживается");
                 }
             } catch (JacksonException e) {
                 sendError(exchange, 400, "Неверный формат JSON: " + e.getMessage());   
@@ -88,10 +97,16 @@ public class Main {
                 String path = exchange.getRequestURI().getPath();
                 String[] parts = path.split("/");
 
-                if (method.equals("GET") && parts.length == 3) {
-                    Client c = service.getClient(parts[2]);
-                    if (c != null) sendJson(exchange, 200, c);
-                    else sendError(exchange, 404, "Клиент не найден");
+                if (method.equals("GET")) {
+                    if (parts.length == 2) {
+                        sendJson(exchange, 200, service.getClients());
+                    } else if (parts.length == 3) {
+                        Client c = service.getClient(parts[2]);
+                         if (c != null) sendJson(exchange, 200, c);
+                        else sendError(exchange, 404, "Клиент не найден");
+                } else {
+                        sendError(exchange, 404, "Неверный путь");
+                    } 
                 } else if (method.equals("POST")) {
                     Client c = mapper.readValue(exchange.getRequestBody(), Client.class);
                     service.createClient(c);
@@ -105,6 +120,8 @@ public class Main {
                     boolean deleted = service.deleteClient(parts[2]);
                     if (deleted) sendResponse(exchange, 204, "");
                     else sendError(exchange, 404, "Клиент не найден");
+                } else {
+                    sendError(exchange, 405, "Метод или путь не поддерживается");
                 }
             } catch (JacksonException e) {
                 sendError(exchange, 400, "Неверный формат JSON: " + e.getMessage());
@@ -135,6 +152,8 @@ public class Main {
                 } else if (exchange.getRequestMethod().equals("DELETE")) {
                     service.cancelEnrollment(clientId, workoutId);
                     sendResponse(exchange, 200, "{\"message\":\"Запись успешно отменена\"}");
+                } else {
+                    sendError(exchange, 405, "Метод не поддерживается");
                 }
             } catch (IllegalArgumentException | IllegalStateException e) {
                 sendError(exchange, 400, e.getMessage());

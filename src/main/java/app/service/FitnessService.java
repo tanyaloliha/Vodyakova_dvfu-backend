@@ -2,21 +2,37 @@ package app.service;
 
 import app.model.Client;
 import app.model.Workout;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.time.LocalDate;
+import java.time.DayOfWeek;
+import java.time.temporal.TemporalAdjusters;
 
 public class FitnessService {
     private final Map<String, Workout> workouts = new HashMap<>();
     private final Map<String, Client> clients = new HashMap<>();
 
     public Workout createWorkout(Workout workout) {
+        if (workout == null) {
+        throw new IllegalArgumentException("Тело запроса не может быть null");
+        }
         if (workout.getMaxCapacity() <= 0) {
             throw new IllegalArgumentException("Вместимость тренировки должна быть больше 0");
         }
+        if (workout.getDate() == null) {
+        throw new IllegalArgumentException("Дата тренировки обязательна");
+        }
+        if (workout.getId() == null || workout.getId().trim().isEmpty()) {
+            throw new IllegalArgumentException("ID тренировки не может быть пустым");
+        }
         if (workouts.containsKey(workout.getId())) throw new IllegalArgumentException("Тренировка с таким ID уже существует");
+
+        workout.setCurrentEnrolled(0);
+        workout.setEnrolledClientIds(new ArrayList<>());
+
         workouts.put(workout.getId(), workout);
         return workout;
     }
@@ -25,19 +41,44 @@ public class FitnessService {
 
     public List<Workout> getWorkouts(String type, Boolean hasFreeSpots) {
         return workouts.values().stream()
-                .filter(w -> type == null || w.getType().equalsIgnoreCase(type))
+                .filter(w -> type == null || type.equalsIgnoreCase(w.getType()))
                 .filter(w -> hasFreeSpots == null || (hasFreeSpots && w.getCurrentEnrolled() < w.getMaxCapacity()) || (!hasFreeSpots && w.getCurrentEnrolled() >= w.getMaxCapacity()))
                 .collect(Collectors.toList());
     }
 
     public Workout updateWorkout(String id, Workout updated) {
+        if (updated == null) {
+        throw new IllegalArgumentException("Тело запроса не может быть null");
+        }
         Workout existing = workouts.get(id);
         if (existing == null) return null;
         if (updated.getMaxCapacity() <= 0) {
             throw new IllegalArgumentException("Вместимость тренировки должна быть больше 0");
         }
+        if (updated.getDate() == null) {
+        throw new IllegalArgumentException("Дата тренировки обязательна");
+        }
         if (updated.getMaxCapacity() < existing.getCurrentEnrolled()) {
              throw new IllegalStateException("Нельзя уменьшить вместимость ниже количества уже записанных клиентов");
+        }
+        if (!existing.getDate().equals(updated.getDate())) {
+            LocalDate newStart = updated.getDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+            LocalDate newEnd = updated.getDate().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
+
+            for (String clientId : existing.getEnrolledClientIds()) {
+                Client c = clients.get(clientId);
+                if (c != null) {
+                    long countOnNewWeek = c.getEnrolledWorkoutIds().stream()
+                        .filter(wId -> !wId.equals(id))
+                        .map(workouts::get)
+                        .filter(w -> w != null && w.getDate() != null && !w.getDate().isBefore(newStart) && !w.getDate().isAfter(newEnd))
+                        .count();
+
+                    if (countOnNewWeek + 1 > c.getMaxWorkoutsPerWeek()) {
+                        throw new IllegalStateException("Нельзя перенести тренировку: у клиента " + c.getName() + " будет превышен недельный лимит");
+                    }
+                }
+            }
         }
 
         existing.setName(updated.getName());
@@ -56,19 +97,46 @@ public class FitnessService {
     }
 
     public Client createClient(Client client) {
+        if (client == null) {
+        throw new IllegalArgumentException("Тело запроса не может быть null");
+        }
         if (client.getId() == null || client.getId().trim().isEmpty()) {
             throw new IllegalArgumentException("ID клиента не может быть пустым");
         }
         if (clients.containsKey(client.getId())) throw new IllegalArgumentException("Клиент с таким ID уже существует");
+
+        client.setEnrolledWorkoutIds(new ArrayList<>());
+
         clients.put(client.getId(), client);
         return client;
     }
 
     public Client getClient(String id) { return clients.get(id); }
 
+    public List<Client> getClients() {
+    return new ArrayList<>(clients.values());
+    }
+
     public Client updateClient(String id, Client updated) {
+        if (updated == null) {
+        throw new IllegalArgumentException("Тело запроса не может быть null");
+        }
         Client existing = clients.get(id);
         if (existing == null) return null;
+        int newLimit = "PREMIUM".equalsIgnoreCase(updated.getSubscriptionType()) ? 7 : 2;
+        Map<LocalDate, Long> workoutsPerWeek = existing.getEnrolledWorkoutIds().stream()
+            .map(workouts::get)
+            .filter(w -> w != null && w.getDate() != null)
+            .collect(Collectors.groupingBy(
+                    w -> w.getDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
+                    Collectors.counting()
+            ));
+        boolean exceedsNewLimit = workoutsPerWeek.values().stream()
+            .anyMatch(count -> count > newLimit);
+
+         if (exceedsNewLimit) {
+        throw new IllegalStateException("Нельзя изменить тип абонемента: количество уже запланированных тренировок превышает новый недельный лимит");
+        }
         existing.setName(updated.getName());
         existing.setSubscriptionType(updated.getSubscriptionType());
         return existing;
@@ -95,9 +163,13 @@ public class FitnessService {
         if (client.getEnrolledWorkoutIds().contains(workoutId)) 
             throw new IllegalStateException("Клиент уже записан на эту тренировку");
             
+        LocalDate targetDate = workout.getDate();
+        LocalDate startOfWeek = targetDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        LocalDate endOfWeek = targetDate.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
+
         long workoutsThisWeek = client.getEnrolledWorkoutIds().stream()
             .map(workouts::get)
-            .filter(w -> w.getDate() != null && w.getDate().isAfter(LocalDate.now().minusDays(7)))
+            .filter(w -> w != null && w.getDate() != null && !w.getDate().isBefore(startOfWeek) && !w.getDate().isAfter(endOfWeek))
             .count();
 
         if (workoutsThisWeek >= client.getMaxWorkoutsPerWeek()) 

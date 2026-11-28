@@ -39,3 +39,15 @@ curl -i -X PUT http://localhost:8080/clients/c1 -H "Content-Type: application/js
 
 echo -e "\n--- 13. ПРОВЕРКА: Удаление клиента (DELETE) ---"
 curl -i -X DELETE http://localhost:8080/clients/c3
+
+echo -e "\n--- 14. ПРОВЕРКА: Передача JSON null (должен быть 400) ---"
+curl -i -X POST http://localhost:8080/workouts -H "Content-Type: application/json" -d 'null'
+
+echo -e "\n--- 15. ПРОВЕРКА: Подмена currentEnrolled при создании (должен создаться с 0) ---"
+curl -i -X POST http://localhost:8080/workouts -H "Content-Type: application/json" -d '{"id":"w15","name":"Test","type":"CARDIO","maxCapacity":5,"currentEnrolled":-100,"date":"2026-12-01"}'
+
+echo -e "\n--- 16. ПРОВЕРКА: Создание тренировки без даты (должен быть 400) ---"
+curl -i -X POST http://localhost:8080/workouts -H "Content-Type: application/json" -d '{"id":"w16","name":"No Date","type":"CARDIO","maxCapacity":5}'
+
+echo -e "\n--- 17. ПРОВЕРКА: Список всех клиентов GET /clients (должен быть 200) ---"
+curl -i -X GET http://localhost:8080/clients
