@@ -11,6 +11,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.time.DayOfWeek;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -87,7 +89,8 @@ class FitnessServiceTest {
     @Test
     void enrollClient_Success_UpdatesStateOfBothResources() {
         Client client = new Client("c1", "Ivan", "STANDARD");
-        Workout workout = new Workout("w1", "Yoga", "CARDIO", 2, LocalDate.of(2026, 12, 2));
+        Workout workout = new Workout("w1", "Yoga", "CARDIO", 2, LocalDate.now().plusDays(1));
+
 
         when(clientRepository.findById("c1")).thenReturn(client);
         when(workoutRepository.findById("w1")).thenReturn(workout);
@@ -104,7 +107,8 @@ class FitnessServiceTest {
     @Test
     void enrollClient_WorkoutFullOrDuplicate_ThrowsException() {
         Client client = new Client("c1", "Ivan", "STANDARD");
-        Workout fullWorkout = new Workout("w1", "Yoga", "CARDIO", 1, LocalDate.of(2026, 12, 2));
+        Workout fullWorkout = new Workout("w1", "Yoga", "CARDIO", 1, LocalDate.now().plusDays(1));
+
         fullWorkout.setCurrentEnrolled(1);
 
         when(clientRepository.findById("c1")).thenReturn(client);
@@ -120,10 +124,12 @@ class FitnessServiceTest {
     @Test
     void enrollClient_WeeklyLimitBoundary_MondayToSunday() {
         Client client = new Client("c1", "Ivan", "STANDARD");
-        Workout w1 = new Workout("w1", "Yoga", "CARDIO", 5, LocalDate.of(2026, 11, 30));
-        Workout w2 = new Workout("w2", "Boxing", "STRENGTH", 5, LocalDate.of(2026, 12, 6));
-        Workout w3SameWeek = new Workout("w3", "Run", "CARDIO", 5, LocalDate.of(2026, 12, 2));
-        Workout w4NextWeek = new Workout("w4", "Swim", "CARDIO", 5, LocalDate.of(2026, 12, 7));
+        LocalDate nextMonday = LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        Workout w1 = new Workout("w1", "Yoga", "CARDIO", 5, nextMonday);
+        Workout w2 = new Workout("w2", "Boxing", "STRENGTH", 5, nextMonday.plusDays(6));
+        Workout w3SameWeek = new Workout("w3", "Run", "CARDIO", 5, nextMonday.plusDays(2));
+        Workout w4NextWeek = new Workout("w4", "Swim", "CARDIO", 5, nextMonday.plusWeeks(1));
+
 
         client.getEnrolledWorkoutIds().addAll(List.of("w1", "w2"));
 
@@ -161,9 +167,11 @@ class FitnessServiceTest {
     @Test
     void updateClient_DowngradeExceedsWeeklyLimit_ThrowsException() {
         Client existing = new Client("c1", "Petr", "PREMIUM");
-        Workout w1 = new Workout("w1", "W1", "CARDIO", 5, LocalDate.of(2026, 12, 1));
-        Workout w2 = new Workout("w2", "W2", "CARDIO", 5, LocalDate.of(2026, 12, 2));
-        Workout w3 = new Workout("w3", "W3", "CARDIO", 5, LocalDate.of(2026, 12, 3));
+        LocalDate nextMonday = LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        Workout w1 = new Workout("w1", "W1", "CARDIO", 5, nextMonday);
+        Workout w2 = new Workout("w2", "W2", "CARDIO", 5, nextMonday.plusDays(1));
+        Workout w3 = new Workout("w3", "W3", "CARDIO", 5, nextMonday.plusDays(2));
+;
         existing.getEnrolledWorkoutIds().addAll(List.of("w1", "w2", "w3"));
 
         when(clientRepository.findById("c1")).thenReturn(existing);

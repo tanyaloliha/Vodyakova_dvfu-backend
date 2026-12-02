@@ -145,9 +145,10 @@ public class FitnessService {
         if (existing == null) return null;
 
         int newLimit = "PREMIUM".equalsIgnoreCase(updated.getSubscriptionType()) ? 7 : 2;
+        LocalDate currentWeekStart = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         Map<LocalDate, Long> workoutsPerWeek = existing.getEnrolledWorkoutIds().stream()
                 .map(workoutRepository::findById)
-                .filter(w -> w != null && w.getDate() != null)
+                .filter(w -> w != null && w.getDate() != null && !w.getDate().isBefore(currentWeekStart))
                 .collect(Collectors.groupingBy(
                         w -> w.getDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
                         Collectors.counting()
@@ -179,6 +180,10 @@ public class FitnessService {
 
         if (client == null) throw new IllegalArgumentException("Клиент не найден");
         if (workout == null) throw new IllegalArgumentException("Тренировка не найдена");
+
+        if (workout.getDate().isBefore(LocalDate.now())) {
+            throw new IllegalStateException("Нельзя записаться на тренировку, которая уже прошла");
+        }
 
         if (workout.getCurrentEnrolled() >= workout.getMaxCapacity()) {
             throw new IllegalStateException("На тренировку больше нет свободных мест");
