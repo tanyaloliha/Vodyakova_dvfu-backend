@@ -1,35 +1,18 @@
 package app.repository;
 
 import app.model.Workout;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 
-@Repository
-public class WorkoutRepository {
-    private final Map<String, Workout> workouts = new HashMap<>();
+public interface WorkoutRepository extends JpaRepository<Workout, String> {
+    @Override
+    @EntityGraph(attributePaths = {"clients"})
+    List<Workout> findAll();
 
-    public Workout save(Workout workout) {
-        workouts.put(workout.getId(), workout);
-        return workout;
-    }
-
-    public Workout findById(String id) {
-        return workouts.get(id);
-    }
-
-    public List<Workout> findAll() {
-        return new ArrayList<>(workouts.values());
-    }
-
-    public boolean existsById(String id) {
-        return workouts.containsKey(id);
-    }
-
-    public boolean deleteById(String id) {
-        return workouts.remove(id) != null;
-    }
+    @Override
+    @EntityGraph(attributePaths = {"clients"})
+    Optional<Workout> findById(String id);
 }

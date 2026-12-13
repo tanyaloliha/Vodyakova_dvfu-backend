@@ -1,35 +1,18 @@
 package app.repository;
 
 import app.model.Client;
-import org.springframework.stereotype.Repository;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
 
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.Optional;
 
-@Repository
-public class ClientRepository {
-    private final Map<String, Client> clients = new HashMap<>();
+public interface ClientRepository extends JpaRepository<Client, String> {
+    @Override
+    @EntityGraph(attributePaths = {"workouts"})
+    List<Client> findAll();
 
-    public Client save(Client client) {
-        clients.put(client.getId(), client);
-        return client;
-    }
-
-    public Client findById(String id) {
-        return clients.get(id);
-    }
-
-    public List<Client> findAll() {
-        return new ArrayList<>(clients.values());
-    }
-
-    public boolean existsById(String id) {
-        return clients.containsKey(id);
-    }
-
-    public boolean deleteById(String id) {
-        return clients.remove(id) != null;
-    }
+    @Override
+    @EntityGraph(attributePaths = {"workouts"})
+    Optional<Client> findById(String id);
 }
