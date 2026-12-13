@@ -30,4 +30,13 @@ public class EnrollmentController {
         fitnessService.cancelEnrollment(clientId, workoutId);
         return ResponseEntity.ok(Map.of("message", "Запись успешно отменена"));
     }
+
+    @PostMapping("/{clientId}/transfer")
+    public ResponseEntity<Map<String, String>> transferEnrollment(
+            @PathVariable String clientId,
+            @RequestParam String from,
+            @RequestParam String to) {
+        fitnessService.transferEnrollment(clientId, from, to);
+        return ResponseEntity.ok(Map.of("message", "Запись успешно перенесена"));
+    }
 }

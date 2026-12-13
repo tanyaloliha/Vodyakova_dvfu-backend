@@ -5,14 +5,17 @@ import app.model.Workout;
 import app.repository.ClientRepository;
 import app.repository.WorkoutRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
-import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import app.dto.ClientResponseDto;
+import app.dto.WorkoutResponseDto;
 
 @Service
 public class FitnessService {
@@ -24,6 +27,7 @@ public class FitnessService {
         this.clientRepository = clientRepository;
     }
 
+    @Transactional
     public Workout createWorkout(Workout workout) {
         if (workout == null) {
             throw new IllegalArgumentException("Тело запроса не может быть null");
@@ -42,15 +46,20 @@ public class FitnessService {
         }
 
         workout.setCurrentEnrolled(0);
-        workout.setEnrolledClientIds(new ArrayList<>());
+        workout.setClients(new HashSet<>());
+        if (workout.getCoachName() == null || workout.getCoachName().isBlank()) {
+            workout.setCoachName("Не назначен");
+        }
 
         return workoutRepository.save(workout);
     }
 
+    @Transactional(readOnly = true)
     public Workout getWorkout(String id) {
-        return workoutRepository.findById(id);
+        return workoutRepository.findById(id).orElse(null);
     }
 
+    @Transactional(readOnly = true)
     public List<Workout> getWorkouts(String type, Boolean hasFreeSpots) {
         return workoutRepository.findAll().stream()
                 .filter(w -> type == null || type.equalsIgnoreCase(w.getType()))
@@ -60,11 +69,12 @@ public class FitnessService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional
     public Workout updateWorkout(String id, Workout updated) {
         if (updated == null) {
             throw new IllegalArgumentException("Тело запроса не может быть null");
         }
-        Workout existing = workoutRepository.findById(id);
+        Workout existing = workoutRepository.findById(id).orElse(null);
         if (existing == null) return null;
 
         if (updated.getMaxCapacity() <= 0) {
@@ -81,19 +91,15 @@ public class FitnessService {
             LocalDate newStart = updated.getDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
             LocalDate newEnd = updated.getDate().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
 
-            for (String clientId : existing.getEnrolledClientIds()) {
-                Client c = clientRepository.findById(clientId);
-                if (c != null) {
-                    long countOnNewWeek = c.getEnrolledWorkoutIds().stream()
-                            .filter(wId -> !wId.equals(id))
-                            .map(workoutRepository::findById)
-                            .filter(w -> w != null && w.getDate() != null
-                                    && !w.getDate().isBefore(newStart) && !w.getDate().isAfter(newEnd))
-                            .count();
+            for (Client c : existing.getClients()) {
+                long countOnNewWeek = c.getWorkouts().stream()
+                        .filter(w -> !w.getId().equals(id))
+                        .filter(w -> w.getDate() != null
+                                && !w.getDate().isBefore(newStart) && !w.getDate().isAfter(newEnd))
+                        .count();
 
-                    if (countOnNewWeek + 1 > c.getMaxWorkoutsPerWeek()) {
-                        throw new IllegalStateException("Нельзя перенести тренировку: у клиента " + c.getName() + " будет превышен недельный лимит");
-                    }
+                if (countOnNewWeek + 1 > c.getMaxWorkoutsPerWeek()) {
+                    throw new IllegalStateException("Нельзя перенести тренировку: у клиента " + c.getName() + " будет превышен недельный лимит");
                 }
             }
         }
@@ -102,17 +108,23 @@ public class FitnessService {
         existing.setType(updated.getType());
         existing.setMaxCapacity(updated.getMaxCapacity());
         existing.setDate(updated.getDate());
+        if (updated.getCoachName() != null && !updated.getCoachName().isBlank()) {
+            existing.setCoachName(updated.getCoachName());
+        }
         return workoutRepository.save(existing);
     }
-
+    @Transactional
     public boolean deleteWorkout(String id) {
-        Workout w = workoutRepository.findById(id);
-        if (w != null && w.getCurrentEnrolled() > 0) {
+        Workout w = workoutRepository.findById(id).orElse(null);
+        if (w == null) return false;
+        if (w.getCurrentEnrolled() > 0) {
             throw new IllegalStateException("Нельзя удалить тренировку, на которую уже записаны клиенты");
         }
-        return workoutRepository.deleteById(id);
+        workoutRepository.delete(w);
+        return true;
     }
 
+    @Transactional
     public Client createClient(Client client) {
         if (client == null) {
             throw new IllegalArgumentException("Тело запроса не может быть null");
@@ -124,31 +136,32 @@ public class FitnessService {
             throw new IllegalArgumentException("Клиент с таким ID уже существует");
         }
 
-        client.setEnrolledWorkoutIds(new ArrayList<>());
-
+        client.setWorkouts(new HashSet<>());
         return clientRepository.save(client);
     }
 
+    @Transactional(readOnly = true)
     public Client getClient(String id) {
-        return clientRepository.findById(id);
+        return clientRepository.findById(id).orElse(null);
     }
 
+    @Transactional(readOnly = true)
     public List<Client> getClients() {
         return clientRepository.findAll();
     }
 
+    @Transactional
     public Client updateClient(String id, Client updated) {
         if (updated == null) {
             throw new IllegalArgumentException("Тело запроса не может быть null");
         }
-        Client existing = clientRepository.findById(id);
+        Client existing = clientRepository.findById(id).orElse(null);
         if (existing == null) return null;
 
         int newLimit = "PREMIUM".equalsIgnoreCase(updated.getSubscriptionType()) ? 7 : 2;
         LocalDate currentWeekStart = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-        Map<LocalDate, Long> workoutsPerWeek = existing.getEnrolledWorkoutIds().stream()
-                .map(workoutRepository::findById)
-                .filter(w -> w != null && w.getDate() != null && !w.getDate().isBefore(currentWeekStart))
+        Map<LocalDate, Long> workoutsPerWeek = existing.getWorkouts().stream()
+                .filter(w -> w.getDate() != null && !w.getDate().isBefore(currentWeekStart))
                 .collect(Collectors.groupingBy(
                         w -> w.getDate().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
                         Collectors.counting()
@@ -166,30 +179,31 @@ public class FitnessService {
         return clientRepository.save(existing);
     }
 
+    @Transactional
     public boolean deleteClient(String id) {
-        Client c = clientRepository.findById(id);
-        if (c != null && !c.getEnrolledWorkoutIds().isEmpty()) {
+        Client c = clientRepository.findById(id).orElse(null);
+        if (c == null) return false;
+        if (!c.getWorkouts().isEmpty()) {
             throw new IllegalStateException("Нельзя удалить клиента, который записан на тренировки");
         }
-        return clientRepository.deleteById(id);
+        clientRepository.delete(c);
+        return true;
     }
 
+    @Transactional
     public void enrollClient(String clientId, String workoutId) {
-        Client client = clientRepository.findById(clientId);
-        Workout workout = workoutRepository.findById(workoutId);
-
-        if (client == null) throw new IllegalArgumentException("Клиент не найден");
-        if (workout == null) throw new IllegalArgumentException("Тренировка не найдена");
+        Client client = clientRepository.findById(clientId)
+                .orElseThrow(() -> new IllegalArgumentException("Клиент не найден"));
+        Workout workout = workoutRepository.findById(workoutId)
+                .orElseThrow(() -> new IllegalArgumentException("Тренировка не найдена"));
 
         if (workout.getDate().isBefore(LocalDate.now())) {
             throw new IllegalStateException("Нельзя записаться на тренировку, которая уже прошла");
         }
-
         if (workout.getCurrentEnrolled() >= workout.getMaxCapacity()) {
             throw new IllegalStateException("На тренировку больше нет свободных мест");
         }
-
-        if (client.getEnrolledWorkoutIds().contains(workoutId)) {
+        if (client.getWorkouts().contains(workout)) {
             throw new IllegalStateException("Клиент уже записан на эту тренировку");
         }
 
@@ -197,9 +211,8 @@ public class FitnessService {
         LocalDate startOfWeek = targetDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDate endOfWeek = targetDate.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
 
-        long workoutsThisWeek = client.getEnrolledWorkoutIds().stream()
-                .map(workoutRepository::findById)
-                .filter(w -> w != null && w.getDate() != null
+        long workoutsThisWeek = client.getWorkouts().stream()
+                .filter(w -> w.getDate() != null
                         && !w.getDate().isBefore(startOfWeek) && !w.getDate().isAfter(endOfWeek))
                 .count();
 
@@ -207,30 +220,85 @@ public class FitnessService {
             throw new IllegalStateException("Превышен лимит тренировок для данного абонемента на эту неделю");
         }
 
-        workout.getEnrolledClientIds().add(clientId);
+        client.getWorkouts().add(workout);
+        workout.getClients().add(client);
         workout.setCurrentEnrolled(workout.getCurrentEnrolled() + 1);
-        client.getEnrolledWorkoutIds().add(workoutId);
 
-        workoutRepository.save(workout);
         clientRepository.save(client);
+        workoutRepository.save(workout);
     }
 
+    @Transactional
     public void cancelEnrollment(String clientId, String workoutId) {
-        Client client = clientRepository.findById(clientId);
-        Workout workout = workoutRepository.findById(workoutId);
+        Client client = clientRepository.findById(clientId)
+                .orElseThrow(() -> new IllegalArgumentException("Клиент не найден"));
+        Workout workout = workoutRepository.findById(workoutId)
+                .orElseThrow(() -> new IllegalArgumentException("Тренировка не найдена"));
 
-        if (client == null || workout == null) {
-            throw new IllegalArgumentException("Клиент или тренировка не найдены");
-        }
-        if (!client.getEnrolledWorkoutIds().contains(workoutId)) {
+        if (!client.getWorkouts().contains(workout)) {
             throw new IllegalStateException("Клиент не записан на эту тренировку");
         }
 
-        workout.getEnrolledClientIds().remove(clientId);
+        client.getWorkouts().remove(workout);
+        workout.getClients().remove(client);
         workout.setCurrentEnrolled(workout.getCurrentEnrolled() - 1);
-        client.getEnrolledWorkoutIds().remove(workoutId);
 
-        workoutRepository.save(workout);
         clientRepository.save(client);
+        workoutRepository.save(workout);
     }
+
+    @Transactional
+    public void transferEnrollment(String clientId, String fromWorkoutId, String toWorkoutId) {
+        cancelEnrollment(clientId, fromWorkoutId);
+        enrollClient(clientId, toWorkoutId);
+    }
+
+        @Transactional(readOnly = true)
+    public WorkoutResponseDto getWorkoutDto(String id) {
+        Workout w = workoutRepository.findById(id).orElse(null);
+        return w == null ? null : WorkoutResponseDto.from(w);
+    }
+
+    @Transactional(readOnly = true)
+    public List<WorkoutResponseDto> getWorkoutsDto(String type, Boolean hasFreeSpots) {
+        return getWorkouts(type, hasFreeSpots).stream()
+                .map(WorkoutResponseDto::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ClientResponseDto getClientDto(String id) {
+        Client c = clientRepository.findById(id).orElse(null);
+        return c == null ? null : ClientResponseDto.from(c);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ClientResponseDto> getClientsDto() {
+        return getClients().stream()
+                .map(ClientResponseDto::from)
+                .toList();
+    }
+
+    @Transactional
+    public WorkoutResponseDto createWorkoutDto(Workout workout) {
+        return WorkoutResponseDto.from(createWorkout(workout));
+    }
+
+    @Transactional
+    public WorkoutResponseDto updateWorkoutDto(String id, Workout updated) {
+        Workout res = updateWorkout(id, updated);
+        return res == null ? null : WorkoutResponseDto.from(res);
+    }
+
+    @Transactional
+    public ClientResponseDto createClientDto(Client client) {
+        return ClientResponseDto.from(createClient(client));
+    }
+
+    @Transactional
+    public ClientResponseDto updateClientDto(String id, Client updated) {
+        Client res = updateClient(id, updated);
+        return res == null ? null : ClientResponseDto.from(res);
+    }
+
 }

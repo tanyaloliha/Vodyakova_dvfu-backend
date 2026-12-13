@@ -1,5 +1,6 @@
 package app.controller;
 
+import app.dto.WorkoutResponseDto;
 import app.model.Workout;
 import app.service.FitnessService;
 import jakarta.validation.Valid;
@@ -20,15 +21,15 @@ public class WorkoutController {
     }
 
     @GetMapping
-    public List<Workout> getWorkouts(
+    public List<WorkoutResponseDto> getWorkouts(
             @RequestParam(required = false) String type,
             @RequestParam(required = false) Boolean hasFreeSpots) {
-        return fitnessService.getWorkouts(type, hasFreeSpots);
+        return fitnessService.getWorkoutsDto(type, hasFreeSpots);
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<?> getWorkout(@PathVariable String id) {
-        Workout workout = fitnessService.getWorkout(id);
+        WorkoutResponseDto workout = fitnessService.getWorkoutDto(id);
         if (workout == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("error", "Тренировка не найдена"));
@@ -37,14 +38,14 @@ public class WorkoutController {
     }
 
     @PostMapping
-    public ResponseEntity<Workout> createWorkout(@Valid @RequestBody Workout workout) {
-        Workout created = fitnessService.createWorkout(workout);
+    public ResponseEntity<WorkoutResponseDto> createWorkout(@Valid @RequestBody Workout workout) {
+        WorkoutResponseDto created = fitnessService.createWorkoutDto(workout);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<?> updateWorkout(@PathVariable String id, @Valid @RequestBody Workout updated) {
-        Workout result = fitnessService.updateWorkout(id, updated);
+        WorkoutResponseDto result = fitnessService.updateWorkoutDto(id, updated);
         if (result == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("error", "Тренировка не найдена"));

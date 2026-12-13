@@ -1,5 +1,6 @@
 package app.controller;
 
+import app.dto.ClientResponseDto;
 import app.model.Client;
 import app.service.FitnessService;
 import jakarta.validation.Valid;
@@ -20,13 +21,13 @@ public class ClientController {
     }
 
     @GetMapping
-    public List<Client> getClients() {
-        return fitnessService.getClients();
+    public List<ClientResponseDto> getClients() {
+        return fitnessService.getClientsDto();
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<?> getClient(@PathVariable String id) {
-        Client client = fitnessService.getClient(id);
+        ClientResponseDto client = fitnessService.getClientDto(id);
         if (client == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("error", "Клиент не найден"));
@@ -35,14 +36,14 @@ public class ClientController {
     }
 
     @PostMapping
-    public ResponseEntity<Client> createClient(@Valid @RequestBody Client client) {
-        Client created = fitnessService.createClient(client);
+    public ResponseEntity<ClientResponseDto> createClient(@Valid @RequestBody Client client) {
+        ClientResponseDto created = fitnessService.createClientDto(client);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<?> updateClient(@PathVariable String id, @Valid @RequestBody Client updated) {
-        Client result = fitnessService.updateClient(id, updated);
+        ClientResponseDto result = fitnessService.updateClientDto(id, updated);
         if (result == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                     .body(Map.of("error", "Клиент не найден"));

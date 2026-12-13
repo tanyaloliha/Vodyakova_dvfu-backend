@@ -10,10 +10,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.LocalDate;
 import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -35,7 +37,7 @@ class FitnessServiceTest {
     void createWorkout_Success_ResetsEnrolledState() {
         Workout workout = new Workout("w1", "Yoga", "CARDIO", 10, LocalDate.of(2026, 12, 1));
         workout.setCurrentEnrolled(-50);
-        workout.getEnrolledClientIds().add("fakeClient");
+        workout.getClients().add(new Client("fake", "Fake", "STANDARD"));
 
         when(workoutRepository.existsById("w1")).thenReturn(false);
         when(workoutRepository.save(any(Workout.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -43,7 +45,7 @@ class FitnessServiceTest {
         Workout created = fitnessService.createWorkout(workout);
 
         assertEquals(0, created.getCurrentEnrolled());
-        assertTrue(created.getEnrolledClientIds().isEmpty());
+        assertTrue(created.getClients().isEmpty());
         verify(workoutRepository).save(workout);
     }
 
@@ -80,10 +82,10 @@ class FitnessServiceTest {
     void deleteWorkout_WithEnrolledClients_ThrowsException() {
         Workout workout = new Workout("w1", "Yoga", "CARDIO", 5, LocalDate.of(2026, 12, 1));
         workout.setCurrentEnrolled(1);
-        when(workoutRepository.findById("w1")).thenReturn(workout);
+        when(workoutRepository.findById("w1")).thenReturn(Optional.of(workout));
 
         assertThrows(IllegalStateException.class, () -> fitnessService.deleteWorkout("w1"));
-        verify(workoutRepository, never()).deleteById(any());
+        verify(workoutRepository, never()).delete(any());
     }
 
     @Test
@@ -91,15 +93,14 @@ class FitnessServiceTest {
         Client client = new Client("c1", "Ivan", "STANDARD");
         Workout workout = new Workout("w1", "Yoga", "CARDIO", 2, LocalDate.now().plusDays(1));
 
-
-        when(clientRepository.findById("c1")).thenReturn(client);
-        when(workoutRepository.findById("w1")).thenReturn(workout);
+        when(clientRepository.findById("c1")).thenReturn(Optional.of(client));
+        when(workoutRepository.findById("w1")).thenReturn(Optional.of(workout));
 
         fitnessService.enrollClient("c1", "w1");
 
         assertEquals(1, workout.getCurrentEnrolled());
-        assertTrue(workout.getEnrolledClientIds().contains("c1"));
-        assertTrue(client.getEnrolledWorkoutIds().contains("w1"));
+        assertTrue(workout.getClients().contains(client));
+        assertTrue(client.getWorkouts().contains(workout));
         verify(workoutRepository).save(workout);
         verify(clientRepository).save(client);
     }
@@ -108,16 +109,15 @@ class FitnessServiceTest {
     void enrollClient_WorkoutFullOrDuplicate_ThrowsException() {
         Client client = new Client("c1", "Ivan", "STANDARD");
         Workout fullWorkout = new Workout("w1", "Yoga", "CARDIO", 1, LocalDate.now().plusDays(1));
-
         fullWorkout.setCurrentEnrolled(1);
 
-        when(clientRepository.findById("c1")).thenReturn(client);
-        when(workoutRepository.findById("w1")).thenReturn(fullWorkout);
+        when(clientRepository.findById("c1")).thenReturn(Optional.of(client));
+        when(workoutRepository.findById("w1")).thenReturn(Optional.of(fullWorkout));
 
         assertThrows(IllegalStateException.class, () -> fitnessService.enrollClient("c1", "w1"));
 
         fullWorkout.setMaxCapacity(5);
-        client.getEnrolledWorkoutIds().add("w1");
+        client.getWorkouts().add(fullWorkout);
         assertThrows(IllegalStateException.class, () -> fitnessService.enrollClient("c1", "w1"));
     }
 
@@ -130,14 +130,11 @@ class FitnessServiceTest {
         Workout w3SameWeek = new Workout("w3", "Run", "CARDIO", 5, nextMonday.plusDays(2));
         Workout w4NextWeek = new Workout("w4", "Swim", "CARDIO", 5, nextMonday.plusWeeks(1));
 
+        client.getWorkouts().addAll(Set.of(w1, w2));
 
-        client.getEnrolledWorkoutIds().addAll(List.of("w1", "w2"));
-
-        when(clientRepository.findById("c1")).thenReturn(client);
-        when(workoutRepository.findById("w1")).thenReturn(w1);
-        when(workoutRepository.findById("w2")).thenReturn(w2);
-        when(workoutRepository.findById("w3")).thenReturn(w3SameWeek);
-        when(workoutRepository.findById("w4")).thenReturn(w4NextWeek);
+        when(clientRepository.findById("c1")).thenReturn(Optional.of(client));
+        when(workoutRepository.findById("w3")).thenReturn(Optional.of(w3SameWeek));
+        when(workoutRepository.findById("w4")).thenReturn(Optional.of(w4NextWeek));
 
         assertThrows(IllegalStateException.class, () -> fitnessService.enrollClient("c1", "w3"));
 
@@ -146,22 +143,21 @@ class FitnessServiceTest {
     }
 
     @Test
-    void cancelEnrollment_Success_DecrementsCountAndRemovesIds() {
+    void cancelEnrollment_Success_DecrementsCountAndRemovesLinks() {
         Client client = new Client("c1", "Ivan", "STANDARD");
-        client.getEnrolledWorkoutIds().add("w1");
-
         Workout workout = new Workout("w1", "Yoga", "CARDIO", 5, LocalDate.of(2026, 12, 2));
         workout.setCurrentEnrolled(1);
-        workout.getEnrolledClientIds().add("c1");
+        client.getWorkouts().add(workout);
+        workout.getClients().add(client);
 
-        when(clientRepository.findById("c1")).thenReturn(client);
-        when(workoutRepository.findById("w1")).thenReturn(workout);
+        when(clientRepository.findById("c1")).thenReturn(Optional.of(client));
+        when(workoutRepository.findById("w1")).thenReturn(Optional.of(workout));
 
         fitnessService.cancelEnrollment("c1", "w1");
 
         assertEquals(0, workout.getCurrentEnrolled());
-        assertFalse(workout.getEnrolledClientIds().contains("c1"));
-        assertFalse(client.getEnrolledWorkoutIds().contains("w1"));
+        assertFalse(workout.getClients().contains(client));
+        assertFalse(client.getWorkouts().contains(workout));
     }
 
     @Test
@@ -171,13 +167,9 @@ class FitnessServiceTest {
         Workout w1 = new Workout("w1", "W1", "CARDIO", 5, nextMonday);
         Workout w2 = new Workout("w2", "W2", "CARDIO", 5, nextMonday.plusDays(1));
         Workout w3 = new Workout("w3", "W3", "CARDIO", 5, nextMonday.plusDays(2));
-;
-        existing.getEnrolledWorkoutIds().addAll(List.of("w1", "w2", "w3"));
+        existing.getWorkouts().addAll(Set.of(w1, w2, w3));
 
-        when(clientRepository.findById("c1")).thenReturn(existing);
-        when(workoutRepository.findById("w1")).thenReturn(w1);
-        when(workoutRepository.findById("w2")).thenReturn(w2);
-        when(workoutRepository.findById("w3")).thenReturn(w3);
+        when(clientRepository.findById("c1")).thenReturn(Optional.of(existing));
 
         Client updateRequest = new Client("c1", "Petr", "STANDARD");
 
@@ -190,13 +182,10 @@ class FitnessServiceTest {
         Workout w1 = new Workout("w1", "W1", "CARDIO", 5, LocalDate.of(2026, 12, 1));
         Workout w2 = new Workout("w2", "W2", "CARDIO", 5, LocalDate.of(2026, 12, 2));
         Workout w3 = new Workout("w3", "W3", "CARDIO", 5, LocalDate.of(2026, 12, 10));
-        w3.getEnrolledClientIds().add("c1");
-        client.getEnrolledWorkoutIds().addAll(List.of("w1", "w2", "w3"));
+        w3.getClients().add(client);
+        client.getWorkouts().addAll(Set.of(w1, w2, w3));
 
-        when(workoutRepository.findById("w3")).thenReturn(w3);
-        when(workoutRepository.findById("w1")).thenReturn(w1);
-        when(workoutRepository.findById("w2")).thenReturn(w2);
-        when(clientRepository.findById("c1")).thenReturn(client);
+        when(workoutRepository.findById("w3")).thenReturn(Optional.of(w3));
 
         Workout movedWorkout = new Workout("w3", "W3", "CARDIO", 5, LocalDate.of(2026, 12, 4));
 
