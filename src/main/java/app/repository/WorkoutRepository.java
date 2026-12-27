@@ -13,6 +13,6 @@ public interface WorkoutRepository extends JpaRepository<Workout, String> {
     List<Workout> findAll();
 
     @Override
-    @EntityGraph(attributePaths = {"clients"})
+    @EntityGraph(attributePaths = {"clients", "clients.workouts"})
     Optional<Workout> findById(String id);
 }

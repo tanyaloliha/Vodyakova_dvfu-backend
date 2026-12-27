@@ -132,6 +132,12 @@ public class FitnessService {
         if (client.getId() == null || client.getId().trim().isEmpty()) {
             throw new IllegalArgumentException("ID клиента не может быть пустым");
         }
+        if (client.getName() == null || client.getName().isBlank()) {
+            throw new IllegalArgumentException("Имя клиента не может быть пустым");
+        }
+        if (client.getSubscriptionType() == null || !client.getSubscriptionType().matches("(?i)STANDARD|PREMIUM")) {
+            throw new IllegalArgumentException("Тип абонемента должен быть STANDARD или PREMIUM");
+        }
         if (clientRepository.existsById(client.getId())) {
             throw new IllegalArgumentException("Клиент с таким ID уже существует");
         }
@@ -139,6 +145,7 @@ public class FitnessService {
         client.setWorkouts(new HashSet<>());
         return clientRepository.save(client);
     }
+
 
     @Transactional(readOnly = true)
     public Client getClient(String id) {
@@ -154,6 +161,12 @@ public class FitnessService {
     public Client updateClient(String id, Client updated) {
         if (updated == null) {
             throw new IllegalArgumentException("Тело запроса не может быть null");
+        }
+        if (updated.getName() == null || updated.getName().isBlank()) {
+            throw new IllegalArgumentException("Имя клиента не может быть пустым");
+        }
+        if (updated.getSubscriptionType() == null || !updated.getSubscriptionType().matches("(?i)STANDARD|PREMIUM")) {
+            throw new IllegalArgumentException("Тип абонемента должен быть STANDARD или PREMIUM");
         }
         Client existing = clientRepository.findById(id).orElse(null);
         if (existing == null) return null;
@@ -178,6 +191,7 @@ public class FitnessService {
         existing.setSubscriptionType(updated.getSubscriptionType());
         return clientRepository.save(existing);
     }
+
 
     @Transactional
     public boolean deleteClient(String id) {

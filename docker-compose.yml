@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:18
+    container_name: fitness-postgres
+    environment:
+      POSTGRES_DB: fitness_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql
+
+volumes:
+  postgres_data:
